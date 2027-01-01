@@ -1,0 +1,14 @@
+import express from 'express';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { timingSafeEqual, randomUUID } from 'node:crypto';
+const root=path.dirname(fileURLToPath(import.meta.url));
+const app=express(), dir=path.resolve(process.env.DATA_DIR||'./data');
+await fs.mkdir(dir,{recursive:true});
+const token=process.env.STORAGE_TOKEN;
+app.use('/api', (req,res,next)=>{ if(!token)return res.status(503).json({error:'Server storage is disabled. Set STORAGE_TOKEN on the server.'}); const a=Buffer.from(req.headers.authorization||''), b=Buffer.from('Bearer '+token); if(a.length!==b.length||!timingSafeEqual(a,b))return res.status(401).json({error:'Invalid storage token'}); next(); });
+app.use('/api',express.json({limit:'80mb'}));
+app.get('/api/docs',async(req,res)=>{try{const names=await fs.readdir(dir);const docs=await Promise.all(names.filter(n=>/^[a-zA-Z0-9_-]+\.json$/.test(n)).map(async n=>{const d=JSON.parse(await fs.readFile(path.join(dir,n),'utf8'));return {id:d.id,name:d.name,updated:d.updated};}));res.json(docs);}catch(e){res.status(500).json({error:e.message});}});
+app.all('/api/docs/:id',async(req,res)=>{const id=req.params.id;if(!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return res.status(400).json({error:'Invalid ID'});const f=path.join(dir,id+'.json');try{if(req.method==='GET')return res.json(JSON.parse(await fs.readFile(f,'utf8')));if(req.method==='DELETE'){await fs.unlink(f);return res.json({ok:true});}if(req.method==='PUT'){const d=req.body;if(!d||typeof d.pdf!=='string'||typeof d.name!=='string'||!Array.isArray(d.pages))return res.status(400).json({error:'Invalid document'});const doc={...d,id,updated:new Date().toISOString()};const tmp=f+'.'+randomUUID()+'.tmp';await fs.writeFile(tmp,JSON.stringify(doc));await fs.rename(tmp,f);return res.json({ok:true});}res.sendStatus(405);}catch(e){res.status(e.code==='ENOENT'?404:500).json({error:e.message});}});
+app.use(express.static(path.join(root,'public')));app.listen(process.env.PORT||3000,()=>console.log('Papercraft listening on port '+(process.env.PORT||3000)));

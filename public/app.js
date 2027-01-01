@@ -1,6 +1,7 @@
 
 import * as pdfjs from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs';
 import { PDFDocument, degrees } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
+import { renderEditablePdfText } from './pdf-text-editor.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc =
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
@@ -472,153 +473,17 @@ async function renderPdfBoxText(pageState, viewport, seq) {
 
   if (!layer) return;
 
-  clearTextLayer();
-
-  if (
-    pageState.rot !== 0 ||
-    viewport.rotation % 360 !== 0
-  ) {
-    status(
-      'Text editing is unavailable on rotated pages.'
-    );
-
-    return;
-  }
-
-  status('Analyzing PDF text…');
-
-  const analysis = await getPdfAnalysis(pageState.src);
-
-  if (seq !== renderId) return;
-
-  const pageData = analysis.pages.find(
-    page => page.pageNumber === pageState.num
-  );
-
-  if (!pageData) {
-    throw new Error('Could not find page text data.');
-  }
-
-  const scaleX = base.width / pageData.width;
-  const scaleY = base.height / pageData.height;
-
-  if (
-    !Number.isFinite(scaleX) ||
-    !Number.isFinite(scaleY) ||
-    scaleX <= 0 ||
-    scaleY <= 0
-  ) {
-    throw new Error('Invalid PDF page dimensions.');
-  }
-
-  const lines = groupPdfTextItems(pageData.items);
-
-  pageState.textEdits ||= {};
-
-  lines.forEach((items, lineIndex) => {
-    if (!items.length) return;
-
-    const first = items[0];
-
-    const x = Math.min(...items.map(i => i.x));
-    const y = Math.min(...items.map(i => i.y));
-
-    const width = Math.max(
-      ...items.map(i => i.x + i.width)
-    ) - x;
-
-    const height = Math.max(
-      ...items.map(i => i.y + i.height)
-    ) - y;
-
-    const fontSize = first.fontSize * scaleY;
-    const fontFamily = pdfFontFamily(first.fontName);
-
-    const originalText = items
-      .map(item => item.text)
-      .join('');
-
-    const editKey = `line-${lineIndex}`;
-
-    const line = document.createElement('div');
-
-    line.className = 'pdf-editable-line';
-
-    line.dataset.editKey = editKey;
-    line.dataset.originalText = originalText;
-
-    line.contentEditable = 'true';
-    line.spellcheck = false;
-
-    line.style.left = `${x * scaleX}px`;
-    line.style.top = `${y * scaleY}px`;
-
-    line.style.width = `${Math.max(width * scaleX, 4)}px`;
-    line.style.minHeight = `${Math.max(height * scaleY, 8)}px`;
-
-    line.style.fontFamily = fontFamily;
-    line.style.fontSize = `${fontSize}px`;
-    line.style.lineHeight = `${Math.max(height * scaleY, fontSize)}px`;
-
-    line.style.color = '#171717';
-
-    line.textContent =
-      pageState.textEdits[editKey] ?? originalText;
-
-    let captured = false;
-
-    line.addEventListener('pointerdown', event => {
-      event.stopPropagation();
-    });
-
-    line.addEventListener('click', event => {
-      event.stopPropagation();
-    });
-
-    line.addEventListener('focus', () => {
-      if (captured) return;
-
-      captured = true;
-
-      snapshot();
-
-      status('Editing PDF text…');
-    });
-
-    line.addEventListener('input', () => {
-      pageState.textEdits[editKey] = line.textContent;
-
-      status('Text changed — pending PDF export');
-    });
-
-    line.addEventListener('blur', () => {
-      captured = false;
-
-      status('Text edit retained in project');
-    });
-
-    line.addEventListener('keydown', event => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-      }
-
-      if (event.key === 'Escape') {
-        event.preventDefault();
-
-        line.textContent = line.dataset.originalText;
-
-        delete pageState.textEdits[editKey];
-
-        line.blur();
-      }
-    });
-
-    layer.appendChild(line);
+  await renderEditablePdfText({
+    pageState,
+    viewport,
+    seq,
+    getRenderId: () => renderId,
+    base,
+    layer,
+    getPdfAnalysis,
+    snapshot,
+    status
   });
-
-  if (seq === renderId) {
-    status(`${lines.length} editable text lines loaded`);
-  }
 }
 
 /* ==========================================

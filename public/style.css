@@ -532,3 +532,65 @@ dialog::backdrop {
     display: none;
   }
 }
+#paper {
+  position: relative;
+}
+
+#base,
+#overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+#base {
+  z-index: 1;
+}
+
+#overlay {
+  z-index: 2;
+}
+
+#textLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pdf-text-item {
+  position: absolute;
+  display: block;
+  white-space: pre;
+  overflow: hidden;
+  color: transparent;
+  background: transparent;
+  pointer-events: auto;
+  cursor: text;
+  transform-origin: left top;
+  user-select: text;
+}
+
+.pdf-text-item:hover {
+  outline: 1px solid rgba(59, 130, 246, .7);
+  background: rgba(59, 130, 246, .08);
+}
+
+.pdf-inline-editor {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  min-width: 50px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid #2563eb;
+  outline: 2px solid rgba(37, 99, 235, .15);
+  background: white;
+  color: #172b4d;
+  resize: both;
+  overflow: hidden;
+  white-space: pre;
+  transform-origin: left top;
+}

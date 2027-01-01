@@ -1,6 +1,193 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Papercraft · PDF Studio</title><link rel="stylesheet" href="style.css"></head><body>
-<header><div class="brand"><span class="logo">P</span><div><b>Papercraft</b><small>PDF STUDIO</small></div></div><div class="head-actions"><button id="settings">Settings</button><button id="library">Library</button><button id="save">Save</button><button class="primary" id="export">↓ Export PDF</button></div></header>
-<main><aside><div class="section">DOCUMENT</div><button id="open">＋ Open PDF</button><button id="merge">⊕ Append PDF</button><div class="section">EDIT TOOLS</div><div id="tools"><button data-tool="select" class="active">↖ Select / move</button><button data-tool="text">T Add text</button><button data-tool="replace">✎ Replace text</button><button data-tool="highlight">▰ Highlight</button><button data-tool="draw">〰 Draw</button><button data-tool="image">▧ Add image</button><button data-tool="cover">▣ Whiteout</button></div><div class="section">PAGE TOOLS</div><button id="rotate">↻ Rotate page</button><button id="remove">− Delete page</button><button id="extract">⇩ Extract page</button><button id="up">↑ Move page up</button><button id="down">↓ Move page down</button></aside>
-<section class="workspace"><div class="toolbar"><span id="filename">Untitled document</span><div><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="minus">−</button><span id="zoom">100%</span><button id="plus">＋</button></div></div><div id="stage"><div id="empty"><div class="hero-icon">▤</div><h1>Your PDF workspace</h1><p>Open a PDF to edit, annotate and organize its pages.</p><button class="primary" id="start">Open a PDF</button><p class="muted">Or drop a PDF anywhere here</p></div><div id="paper" hidden><canvas id="base"></canvas><canvas id="overlay"></canvas></div></div><footer><button id="prev">‹</button><span id="page">No document</span><button id="next">›</button><span id="status">Ready</span></footer></section>
-<aside class="inspector"><div class="section">TOOL SETTINGS</div><label>Text / color<input type="color" id="color" value="#172b4d"></label><label>Text size<input type="number" id="font" min="8" max="150" value="22"></label><label>Stroke width<input type="number" id="stroke" min="1" max="40" value="4"></label><button id="deleteMark">Delete selected</button><div class="section">STORAGE</div><label>Save to<select id="storage"><option value="local">This browser</option><option value="server">Server storage</option></select></label><label>Server token<input type="password" id="token" placeholder="Storage token" autocomplete="off"></label><p class="muted">Server storage requires a configured server token. Local projects stay in this browser.</p><div class="section">GUIDE</div><p id="hint" class="muted">Select an annotation to move it. Use the tools to add new content.</p></aside></main>
-<input hidden type="file" id="pdfFile" accept="application/pdf,.pdf"><input hidden type="file" id="imgFile" accept="image/png,image/jpeg"><dialog id="modal"><div id="modalContent"></div><button id="close">Close</button></dialog><script type="module" src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Papercraft · PDF Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo">P</span>
+    <div><b>Papercraft</b><small>PDF STUDIO</small></div>
+  </div>
+  <div class="head-actions">
+    <button id="settings">Settings</button>
+    <button id="library">Library</button>
+    <button id="save">Save</button>
+    <button class="primary" id="export">↓ Export PDF</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="section">DOCUMENT</div>
+    <button id="open">＋ Open PDF</button>
+    <button id="merge">⊕ Append PDF</button>
+
+    <div class="section">EDIT TOOLS</div>
+    <div id="tools">
+      <button data-tool="select" class="active">↖ Select / move</button>
+      <button data-tool="text">T Add text</button>
+      <button data-tool="replace">✎ Replace text</button>
+      <button data-tool="highlight">▰ Highlight</button>
+      <button data-tool="draw">〰 Draw</button>
+      <button data-tool="image">▧ Add image</button>
+      <button data-tool="cover">▣ Whiteout</button>
+    </div>
+
+    <div class="section">PAGE TOOLS</div>
+    <button id="rotate">↻ Rotate page</button>
+    <button id="remove">− Delete page</button>
+    <button id="extract">⇩ Extract page</button>
+    <button id="up">↑ Move page up</button>
+    <button id="down">↓ Move page down</button>
+  </aside>
+
+  <section class="workspace">
+    <div id="ribbon">
+      <div class="ribbon-tabs">
+        <button class="ribbon-tab active" data-ribbon="home">Home</button>
+        <button class="ribbon-tab" data-ribbon="insert">Insert</button>
+        <button class="ribbon-tab" data-ribbon="layout">Layout</button>
+        <button class="ribbon-tab" data-ribbon="review">Review</button>
+      </div>
+
+      <div class="ribbon-tools" id="ribbonHome">
+        <div class="ribbon-group">
+          <span class="group-label">Font</span>
+          <div class="font-controls">
+            <select id="wordFont" aria-label="Font">
+              <option value="Arial">Arial</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Times New Roman">Times New Roman</option>
+              <option value="Verdana">Verdana</option>
+              <option value="Courier New">Courier New</option>
+            </select>
+            <input id="wordSize" type="number" min="8" max="150" value="22" aria-label="Font size">
+          </div>
+          <div class="format-controls">
+            <button id="wordBold" title="Bold"><b>B</b></button>
+            <button id="wordItalic" title="Italic"><i>I</i></button>
+            <button id="wordUnderline" title="Underline"><u>U</u></button>
+            <label class="color-control" title="Font color">
+              <span>A</span>
+              <input id="wordColor" type="color" value="#172b4d">
+            </label>
+          </div>
+        </div>
+
+        <div class="ribbon-group">
+          <span class="group-label">Editing</span>
+          <button id="editPdfText" class="primary">✎ Replace PDF text</button>
+          <button id="ribbonSelect">↖ Select</button>
+        </div>
+      </div>
+
+      <div class="ribbon-tools" id="ribbonInsert" hidden>
+        <div class="ribbon-group">
+          <span class="group-label">Insert</span>
+          <button id="ribbonAddText">＋ Text box</button>
+          <button id="ribbonAddImage">▧ Picture</button>
+        </div>
+        <div class="ribbon-group">
+          <span class="group-label">Markup</span>
+          <button id="ribbonHighlight">▰ Highlight</button>
+          <button id="ribbonDraw">〰 Draw</button>
+          <button id="ribbonCover">▣ Whiteout</button>
+        </div>
+      </div>
+
+      <div class="ribbon-tools" id="ribbonLayout" hidden>
+        <div class="ribbon-group">
+          <span class="group-label">Page</span>
+          <button id="ribbonRotate">↻ Rotate page</button>
+          <button id="ribbonPrev">‹ Previous page</button>
+          <button id="ribbonNext">Next page ›</button>
+        </div>
+        <div class="ribbon-group">
+          <span class="group-label">Zoom</span>
+          <button id="ribbonZoomOut">− Zoom out</button>
+          <button id="ribbonZoomIn">＋ Zoom in</button>
+        </div>
+      </div>
+
+      <div class="ribbon-tools" id="ribbonReview" hidden>
+        <div class="ribbon-group">
+          <span class="group-label">History</span>
+          <button id="undoRibbon">↶ Undo</button>
+          <button id="redoRibbon">↷ Redo</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <span id="filename">Untitled document</span>
+      <div>
+        <button id="undo">↶ Undo</button>
+        <button id="redo">↷ Redo</button>
+        <button id="minus">−</button>
+        <span id="zoom">100%</span>
+        <button id="plus">＋</button>
+      </div>
+    </div>
+
+    <div id="stage">
+      <div id="empty">
+        <div class="hero-icon">▤</div>
+        <h1>Your PDF workspace</h1>
+        <p>Open a PDF to edit, annotate and organize its pages.</p>
+        <button class="primary" id="start">Open a PDF</button>
+        <p class="muted">Or drop a PDF anywhere here</p>
+      </div>
+
+      <div id="paper" hidden>
+        <canvas id="base"></canvas>
+        <canvas id="overlay"></canvas>
+      </div>
+    </div>
+
+    <footer>
+      <button id="prev">‹</button>
+      <span id="page">No document</span>
+      <button id="next">›</button>
+      <span id="status">Ready</span>
+    </footer>
+  </section>
+
+  <aside class="inspector">
+    <div class="section">TOOL SETTINGS</div>
+    <label>Text / color<input type="color" id="color" value="#172b4d"></label>
+    <label>Text size<input type="number" id="font" min="8" max="150" value="22"></label>
+    <label>Stroke width<input type="number" id="stroke" min="1" max="40" value="4"></label>
+    <button id="deleteMark">Delete selected</button>
+
+    <div class="section">STORAGE</div>
+    <label>Save to
+      <select id="storage">
+        <option value="local">This browser</option>
+        <option value="server">Server storage</option>
+      </select>
+    </label>
+    <label>Server token
+      <input type="password" id="token" placeholder="Storage token" autocomplete="off">
+    </label>
+    <p class="muted">Server storage requires a configured server token. Local projects stay in this browser.</p>
+
+    <div class="section">GUIDE</div>
+    <p id="hint" class="muted">Select an annotation to move it. Use the tools to add new content.</p>
+  </aside>
+</main>
+
+<input hidden type="file" id="pdfFile" accept="application/pdf,.pdf">
+<input hidden type="file" id="imgFile" accept="image/png,image/jpeg">
+
+<dialog id="modal">
+  <div id="modalContent"></div>
+  <button id="close">Close</button>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -560,37 +560,54 @@ dialog::backdrop {
   pointer-events: none;
 }
 
-.pdf-text-item {
-  position: absolute;
-  display: block;
-  white-space: pre;
-  overflow: hidden;
-  color: transparent;
-  background: transparent;
-  pointer-events: auto;
-  cursor: text;
-  transform-origin: left top;
-  user-select: text;
-}
+
 
 .pdf-text-item:hover {
   outline: 1px solid rgba(59, 130, 246, .7);
   background: rgba(59, 130, 246, .08);
 }
 
-.pdf-inline-editor {
+#textLayer {
   position: absolute;
-  z-index: 10;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: top left;
+}
+
+.pdf-editable-line {
+  position: absolute;
+  display: block;
   box-sizing: border-box;
-  min-width: 50px;
+
   padding: 0;
   margin: 0;
-  border: 1px solid #2563eb;
-  outline: 2px solid rgba(37, 99, 235, .15);
-  background: white;
-  color: #172b4d;
-  resize: both;
-  overflow: hidden;
+
+  background: #fff;
+  border: 1px solid transparent;
+
   white-space: pre;
-  transform-origin: left top;
+  overflow: visible;
+
+  color: #171717;
+
+  pointer-events: auto;
+  user-select: text;
+
+  outline: none;
+  cursor: text;
+}
+
+.pdf-editable-line:hover {
+  border-color: rgba(37, 99, 235, .55);
+  background: rgba(255, 255, 255, .96);
+}
+
+.pdf-editable-line:focus {
+  border-color: #2563eb;
+  background: #fff;
+  outline: 2px solid rgba(37, 99, 235, .15);
+  z-index: 5;
 }

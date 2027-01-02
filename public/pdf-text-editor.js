@@ -1,10 +1,11 @@
 
 /*
  * Papercraft PDF Studio
- * Editable PDF text layer with paragraph reflow.
+ * Editable PDF text layer.
  *
- * The original PDF remains the rendering source.
- * This module creates an editable browser layer over it.
+ * The original PDF remains the source document.
+ * Edited paragraphs are covered on screen and their replacement
+ * text is stored with its original PDF coordinates for export.
  */
 
 function fontFamily(name) {
@@ -42,7 +43,6 @@ function groupIntoLines(items) {
     const font = item.fontName || 'Unknown';
     const size = Math.round(item.fontSize * 2) / 2;
     const baseline = Math.round(item.y / 3);
-
     const key = `${baseline}|${font}|${size}`;
 
     if (!groups.has(key)) {
@@ -54,15 +54,15 @@ function groupIntoLines(items) {
 
   const lines = [];
 
-  for (const itemsInLine of groups.values()) {
-    itemsInLine.sort((a, b) => a.x - b.x);
+  for (const lineItems of groups.values()) {
+    lineItems.sort((a, b) => a.x - b.x);
 
-    const first = itemsInLine[0];
+    const first = lineItems[0];
 
     let text = '';
     let previous = null;
 
-    for (const item of itemsInLine) {
+    for (const item of lineItems) {
       if (previous) {
         const gap = item.x - (previous.x + previous.width);
         const threshold = Math.max(1.2, item.fontSize * 0.22);
@@ -80,14 +80,10 @@ function groupIntoLines(items) {
       previous = item;
     }
 
-    const x = Math.min(...itemsInLine.map(i => i.x));
-    const y = Math.min(...itemsInLine.map(i => i.y));
-    const right = Math.max(
-      ...itemsInLine.map(i => i.x + i.width)
-    );
-    const bottom = Math.max(
-      ...itemsInLine.map(i => i.y + i.height)
-    );
+    const x = Math.min(...lineItems.map(i => i.x));
+    const y = Math.min(...lineItems.map(i => i.y));
+    const right = Math.max(...lineItems.map(i => i.x + i.width));
+    const bottom = Math.max(...lineItems.map(i => i.y + i.height));
 
     lines.push({
       text,
@@ -178,14 +174,35 @@ function paragraphText(paragraph) {
     .reduce((result, line) => {
       if (!result) return line;
 
-      // Avoid inserting a space after a hyphenated line ending.
       return result.endsWith('-')
         ? result + line
         : result + ' ' + line;
     }, '');
 }
 
-function reflowEditors(editors) {
+function updateEditMetadata(editor, pageState, key, scaleX, scaleY) {
+  pageState.textEditMeta ||= {};
+
+  const originalHeight =
+    Number(editor.dataset.originalHeight) || 0;
+
+  const actualHeight = Math.max(
+    originalHeight,
+    editor.scrollHeight
+  );
+
+  pageState.textEditMeta[key] = {
+    x: parseFloat(editor.style.left) / scaleX,
+    y: parseFloat(editor.style.top) / scaleY,
+    width: editor.clientWidth / scaleX,
+    height: actualHeight / scaleY,
+    fontSize: Number(editor.dataset.pdfFontSize),
+    fontName: editor.dataset.pdfFontName || 'Unknown',
+    background: '#ffffff'
+  };
+}
+
+function reflowEditors(editors, pageState, scaleX, scaleY) {
   let verticalOffset = 0;
 
   for (const editor of editors) {
@@ -203,6 +220,14 @@ function reflowEditors(editors) {
     editor.style.height = `${actualHeight}px`;
 
     verticalOffset += actualHeight - originalHeight;
+
+    updateEditMetadata(
+      editor,
+      pageState,
+      editor.dataset.editKey,
+      scaleX,
+      scaleY
+    );
   }
 }
 
@@ -221,6 +246,7 @@ export async function renderEditablePdfText({
 
   layer.style.width = `${base.width}px`;
   layer.style.height = `${base.height}px`;
+  layer.style.pointerEvents = 'auto';
 
   if (
     pageState.rot !== 0 ||
@@ -260,6 +286,7 @@ export async function renderEditablePdfText({
   const paragraphs = groupIntoParagraphs(lines);
 
   pageState.textEdits ||= {};
+  pageState.textEditMeta ||= {};
 
   const editors = [];
 
@@ -291,19 +318,36 @@ export async function renderEditablePdfText({
     editor.dataset.originalText = originalText;
     editor.dataset.originalTop = String(paragraph.y * scaleY);
     editor.dataset.originalHeight = String(originalHeight);
+    editor.dataset.pdfFontSize = String(paragraph.fontSize);
+    editor.dataset.pdfFontName = paragraph.fontName || 'Unknown';
 
     editor.contentEditable = 'true';
     editor.spellcheck = false;
 
-    editor.style.left = `${paragraph.x * scaleX}px`;
-    editor.style.top = `${paragraph.y * scaleY}px`;
-    editor.style.width = `${width}px`;
-    editor.style.minHeight = `${originalHeight}px`;
-    editor.style.height = `${originalHeight}px`;
-
-    editor.style.fontFamily = font;
-    editor.style.fontSize = `${fontSize}px`;
-    editor.style.lineHeight = `${fontSize * 1.25}px`;
+    Object.assign(editor.style, {
+      position: 'absolute',
+      boxSizing: 'border-box',
+      left: `${paragraph.x * scaleX}px`,
+      top: `${paragraph.y * scaleY}px`,
+      width: `${width}px`,
+      minHeight: `${originalHeight}px`,
+      height: `${originalHeight}px`,
+      padding: '0',
+      margin: '0',
+      border: 'none',
+      outline: 'none',
+      fontFamily: font,
+      fontSize: `${fontSize}px`,
+      lineHeight: `${fontSize * 1.25}px`,
+      color: '#000000',
+      backgroundColor: '#ffffff',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'break-word',
+      wordBreak: 'normal',
+      cursor: 'text',
+      pointerEvents: 'auto',
+      zIndex: '5'
+    });
 
     editor.textContent =
       pageState.textEdits[key] ?? originalText;
@@ -331,7 +375,12 @@ export async function renderEditablePdfText({
       pageState.textEdits[key] =
         editor.innerText.replace(/\r/g, '');
 
-      reflowEditors(editors);
+      reflowEditors(
+        editors,
+        pageState,
+        scaleX,
+        scaleY
+      );
 
       status('Text changed — pending PDF export');
     });
@@ -345,21 +394,41 @@ export async function renderEditablePdfText({
       if (event.key === 'Escape') {
         event.preventDefault();
 
-        editor.textContent =
-          editor.dataset.originalText;
+        editor.textContent = editor.dataset.originalText;
 
         delete pageState.textEdits[key];
+        delete pageState.textEditMeta[key];
 
-        reflowEditors(editors);
+        reflowEditors(
+          editors,
+          pageState,
+          scaleX,
+          scaleY
+        );
+
         editor.blur();
       }
     });
 
     layer.appendChild(editor);
     editors.push(editor);
+
+    // Store original PDF coordinates, even before the first edit.
+    updateEditMetadata(
+      editor,
+      pageState,
+      key,
+      scaleX,
+      scaleY
+    );
   });
 
-  reflowEditors(editors);
+  reflowEditors(
+    editors,
+    pageState,
+    scaleX,
+    scaleY
+  );
 
   if (seq === getRenderId()) {
     status(`${editors.length} editable text paragraphs loaded`);

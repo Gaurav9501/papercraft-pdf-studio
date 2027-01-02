@@ -3,6 +3,13 @@ import * as pdfjs from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pd
 import { PDFDocument, degrees } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
 import { renderEditablePdfText } from './pdf-text-editor.js';
 import { enablePageCursor } from './page-cursor.js';
+import {
+  PDFDocument,
+  degrees,
+  StandardFonts,
+  rgb
+} from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
+
 
 pdfjs.GlobalWorkerOptions.workerSrc =
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
@@ -1160,6 +1167,7 @@ $('plus').onclick = () => {
    PDF EXPORT
 ========================================== */
 
+
 async function exportPDF(only = null) {
   if (!pages.length) return;
 
@@ -1169,9 +1177,59 @@ async function exportPDF(only = null) {
     const out = await PDFDocument.create();
     const cache = new Map();
 
+    const fontCache = new Map();
+
     const indices = only === null
       ? pages.map((_, i) => i)
       : [only];
+
+    function getStandardFontName(fontName) {
+      const value = String(fontName || '').toLowerCase();
+
+      if (value.includes('courier') || value.includes('mono')) {
+        return StandardFonts.Courier;
+      }
+
+      if (value.includes('times') || value.includes('serif')) {
+        return StandardFonts.TimesRoman;
+      }
+
+      return StandardFonts.Helvetica;
+    }
+
+    async function getFont(fontName) {
+      const standardName = getStandardFontName(fontName);
+
+      if (!fontCache.has(standardName)) {
+        fontCache.set(
+          standardName,
+          await out.embedFont(standardName)
+        );
+      }
+
+      return fontCache.get(standardName);
+    }
+
+    function parseHexColor(value) {
+      const hex = String(value || '#000000')
+        .replace('#', '');
+
+      const normalized = hex.length === 3
+        ? hex.split('').map(c => c + c).join('')
+        : hex;
+
+      const number = parseInt(normalized, 16);
+
+      if (!Number.isFinite(number)) {
+        return rgb(0, 0, 0);
+      }
+
+      return rgb(
+        ((number >> 16) & 255) / 255,
+        ((number >> 8) & 255) / 255,
+        (number & 255) / 255
+      );
+    }
 
     for (const i of indices) {
       const p = pages[i];
@@ -1194,7 +1252,24 @@ async function exportPDF(only = null) {
 
       const outputPage = out.addPage(copiedPage);
 
-      if (!p.marks.length) {
+      const pageWidth = outputPage.getWidth();
+      const pageHeight = outputPage.getHeight();
+
+      const hasMarks = (p.marks || []).length > 0;
+      const editedKeys = Object.keys(p.textEdits || {})
+        .filter(key => p.textEdits[key] !== undefined);
+
+      const hasTextEdits = editedKeys.length > 0;
+
+      const hasFreeText = (p.freeText || []).some(
+        item => item.text && item.text.trim()
+      );
+
+      if (
+        !hasMarks &&
+        !hasTextEdits &&
+        !hasFreeText
+      ) {
         outputPage.setRotation(
           degrees(
             (outputPage.getRotation().angle + p.rot) % 360
@@ -1211,9 +1286,6 @@ async function exportPDF(only = null) {
         rotation: 0
       });
 
-      const pageWidth = outputPage.getWidth();
-      const pageHeight = outputPage.getHeight();
-
       const compatible =
         sourcePage.rotate === 0 &&
         p.rot === 0 &&
@@ -1226,34 +1298,133 @@ async function exportPDF(only = null) {
         );
       }
 
-      const canvas = document.createElement('canvas');
+      // Draw annotation marks.
+      if (hasMarks) {
+        const canvas = document.createElement('canvas');
 
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
 
-      const overlayContext = canvas.getContext('2d');
+        const overlayContext = canvas.getContext('2d');
 
-      await preload(p);
+        await preload(p);
 
-      p.marks.forEach(mark => {
-        drawMark(
-          overlayContext,
-          mark,
-          canvas.width,
-          canvas.height
+        p.marks.forEach(mark => {
+          drawMark(
+            overlayContext,
+            mark,
+            canvas.width,
+            canvas.height
+          );
+        });
+
+        const image = await out.embedPng(
+          canvas.toDataURL('image/png')
         );
-      });
 
-      const image = await out.embedPng(
-        canvas.toDataURL('image/png')
-      );
+        outputPage.drawImage(image, {
+          x: 0,
+          y: 0,
+          width: pageWidth,
+          height: pageHeight
+        });
+      }
 
-      outputPage.drawImage(image, {
-        x: 0,
-        y: 0,
-        width: pageWidth,
-        height: pageHeight
-      });
+      // Replace edited original PDF paragraphs.
+      if (hasTextEdits) {
+        const analysis = await getPdfAnalysis(p.src);
+
+        const pageData = analysis.pages.find(
+          page => page.pageNumber === p.num
+        );
+
+        if (!pageData) {
+          throw new Error(
+            `Could not find text coordinates for page ${i + 1}.`
+          );
+        }
+
+        const scaleToPdfX = pageWidth / pageData.width;
+        const scaleToPdfY = pageHeight / pageData.height;
+
+        for (const key of editedKeys) {
+          const text = String(p.textEdits[key] ?? '');
+          const meta = p.textEditMeta?.[key];
+
+          if (!meta) {
+            throw new Error(
+              `Missing text position data for ${key} on page ${i + 1}.`
+            );
+          }
+
+          const x = meta.x * scaleToPdfX;
+          const top = meta.y * scaleToPdfY;
+          const width = meta.width * scaleToPdfX;
+          const height = meta.height * scaleToPdfY;
+
+          const fontSize = meta.fontSize * scaleToPdfY;
+
+          // Cover the original text.
+          outputPage.drawRectangle({
+            x,
+            y: pageHeight - top - height,
+            width,
+            height,
+            color: rgb(1, 1, 1),
+            borderWidth: 0
+          });
+
+          // Draw the replacement text.
+          if (text.trim()) {
+            const font = await getFont(meta.fontName);
+
+            const lines = text.replace(/\r/g, '').split('\n');
+
+            let currentTop = top;
+
+            for (const line of lines) {
+              if (line.length) {
+                outputPage.drawText(line, {
+                  x,
+                  y: pageHeight - currentTop - fontSize,
+                  size: fontSize,
+                  font,
+                  color: rgb(0, 0, 0),
+                  maxWidth: width,
+                  lineHeight: fontSize * 1.25
+                });
+              }
+
+              currentTop += fontSize * 1.25;
+            }
+          }
+        }
+      }
+
+      // Export text inserted into blank page areas.
+      if (hasFreeText) {
+        const scaleX = pageWidth / viewport.width;
+        const scaleY = pageHeight / viewport.height;
+
+        const font = await getFont('Arial');
+
+        for (const item of p.freeText) {
+          if (!item.text || !item.text.trim()) continue;
+
+          const x = item.x * viewport.width * scaleX;
+          const top = item.y * viewport.height * scaleY;
+          const fontSize = (item.fontSize || 16) * scaleY;
+
+          outputPage.drawText(item.text, {
+            x,
+            y: pageHeight - top - fontSize,
+            size: fontSize,
+            font,
+            color: rgb(0, 0, 0),
+            maxWidth: pageWidth - x
+          });
+        }
+      }
     }
 
     const bytes = await out.save();
@@ -1282,11 +1453,14 @@ async function exportPDF(only = null) {
     status('Exported');
 
   } catch (e) {
+    console.error('PDF export failed:', e);
+
     status('Export failed: ' + e.message);
 
     alert('PDF export failed:\n\n' + e.message);
   }
 }
+
 
 $('export').onclick = () => exportPDF();
 

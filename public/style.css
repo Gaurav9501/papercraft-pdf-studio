@@ -625,3 +625,16 @@ dialog::backdrop {
     display: none;
   }
 }
+
+.pdf-editable-paragraph {
+  background: #fff;
+  color: #000;
+  pointer-events: auto;
+  position: absolute;
+  outline: none;
+  border: none;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  z-index: 5;
+}

@@ -624,3 +624,43 @@ dialog::backdrop {
   outline: 2px solid rgba(37, 99, 235, .15);
   z-index: 5;
 }
+
+
+#textLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: auto;
+  cursor: text;
+  overflow: hidden;
+  transform-origin: top left;
+}
+
+.free-text-editor {
+  position: absolute;
+  min-height: 1.3em;
+  padding: 0;
+  margin: 0;
+
+  font-family: Arial, sans-serif;
+  color: #000;
+  background: transparent;
+
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+
+  outline: none;
+  border: none;
+  cursor: text;
+  user-select: text;
+}
+
+.free-text-editor:focus {
+  outline: none;
+}
+
+.pdf-editable-paragraph {
+  cursor: text;
+  user-select: text;
+}

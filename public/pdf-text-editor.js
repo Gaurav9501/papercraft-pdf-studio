@@ -1,71 +1,111 @@
 
 /*
  * Papercraft PDF Studio
- * Editable PDF text layer.
+ * Position-preserving PDF text editor.
  *
- * The original PDF remains the source document.
- * Edited paragraphs are covered on screen and their replacement
- * text is stored with its original PDF coordinates for export.
+ * The original PDF canvas remains visible until text is modified.
+ * Each editable line retains its original PDF coordinates.
+ * No paragraph merging and no automatic vertical reflow.
  */
 
 function fontFamily(name) {
   const value = String(name || '').toLowerCase();
 
-  if (value.includes('courier') || value.includes('mono')) {
-    return 'Courier New';
+  if (/courier|mono/.test(value)) {
+    return '"Courier New", monospace';
   }
 
-  if (value.includes('times') || value.includes('serif')) {
-    return 'Times New Roman';
+  if (/times|serif|garamond|cambria|georgia/.test(value)) {
+    return '"Times New Roman", serif';
   }
 
-  return 'Arial';
+  return 'Arial, sans-serif';
 }
 
+function fontWeight(name) {
+  return /bold|black|heavy|demi|semibold/i.test(
+    String(name || '')
+  ) ? '700' : '400';
+}
+
+function fontStyle(name) {
+  return /italic|oblique/i.test(
+    String(name || '')
+  ) ? 'italic' : 'normal';
+}
+
+/*
+ * Group individual PDF text items into visual lines.
+ * Do not combine separate lines into paragraphs.
+ */
 function groupIntoLines(items) {
-  const groups = new Map();
+  const valid = (items || [])
+    .filter(item =>
+      typeof item.text === 'string' &&
+      item.text.length > 0 &&
+      Number.isFinite(item.x) &&
+      Number.isFinite(item.y) &&
+      Number.isFinite(item.width) &&
+      Number.isFinite(item.height) &&
+      Number.isFinite(item.fontSize) &&
+      !(Number.isFinite(item.rotation) &&
+        Math.abs(item.rotation) > 0.5)
+    )
+    .slice()
+    .sort((a, b) => {
+      const difference = a.y - b.y;
 
-  for (const item of items || []) {
-    if (
-      !item.text ||
-      !Number.isFinite(item.x) ||
-      !Number.isFinite(item.y) ||
-      !Number.isFinite(item.width) ||
-      !Number.isFinite(item.height)
-    ) {
-      continue;
-    }
-
-    if (item.rotation && Math.abs(item.rotation) > 0.5) {
-      continue;
-    }
-
-    const font = item.fontName || 'Unknown';
-    const size = Math.round(item.fontSize * 2) / 2;
-    const baseline = Math.round(item.y / 3);
-    const key = `${baseline}|${font}|${size}`;
-
-    if (!groups.has(key)) {
-      groups.set(key, []);
-    }
-
-    groups.get(key).push(item);
-  }
+      return Math.abs(difference) > 2
+        ? difference
+        : a.x - b.x;
+    });
 
   const lines = [];
 
-  for (const lineItems of groups.values()) {
-    lineItems.sort((a, b) => a.x - b.x);
+  for (const item of valid) {
+    const font = item.fontName || 'Unknown';
+    const size = item.fontSize;
 
-    const first = lineItems[0];
+    const tolerance = Math.max(1.5, size * 0.18);
+
+    let line = lines.find(candidate =>
+      candidate.fontName === font &&
+      Math.abs(candidate.fontSize - size) <=
+        Math.max(0.5, size * 0.04) &&
+      Math.abs(
+        candidate.baseline - (item.y + item.height)
+      ) <= tolerance
+    );
+
+    if (!line) {
+      line = {
+        items: [],
+        fontName: font,
+        fontSize: size,
+        baseline: item.y + item.height
+      };
+
+      lines.push(line);
+    }
+
+    line.items.push(item);
+  }
+
+  return lines.map(line => {
+    line.items.sort((a, b) => a.x - b.x);
 
     let text = '';
     let previous = null;
 
-    for (const item of lineItems) {
+    for (const item of line.items) {
       if (previous) {
-        const gap = item.x - (previous.x + previous.width);
-        const threshold = Math.max(1.2, item.fontSize * 0.22);
+        const gap =
+          item.x - (previous.x + previous.width);
+
+        const threshold = Math.max(
+          1,
+          line.fontSize * 0.20
+        );
 
         if (
           gap > threshold &&
@@ -80,155 +120,51 @@ function groupIntoLines(items) {
       previous = item;
     }
 
-    const x = Math.min(...lineItems.map(i => i.x));
-    const y = Math.min(...lineItems.map(i => i.y));
-    const right = Math.max(...lineItems.map(i => i.x + i.width));
-    const bottom = Math.max(...lineItems.map(i => i.y + i.height));
+    const left = Math.min(
+      ...line.items.map(item => item.x)
+    );
 
-    lines.push({
+    const top = Math.min(
+      ...line.items.map(item => item.y)
+    );
+
+    const right = Math.max(
+      ...line.items.map(item => item.x + item.width)
+    );
+
+    const bottom = Math.max(
+      ...line.items.map(item => item.y + item.height)
+    );
+
+    return {
       text,
-      x,
-      y,
-      right,
-      bottom,
-      width: right - x,
-      height: bottom - y,
-      fontSize: first.fontSize,
-      fontName: first.fontName || 'Unknown'
-    });
-  }
-
-  return lines.sort((a, b) => {
-    if (Math.abs(a.y - b.y) < 2) {
-      return a.x - b.x;
-    }
-
-    return a.y - b.y;
-  });
+      x: left,
+      y: top,
+      width: right - left,
+      height: bottom - top,
+      fontSize: line.fontSize,
+      fontName: line.fontName,
+      baseline: line.baseline
+    };
+  })
+  .filter(line => line.text.length > 0)
+  .sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
-function groupIntoParagraphs(lines) {
-  const paragraphs = [];
-
-  for (const line of lines) {
-    const previous = paragraphs[paragraphs.length - 1];
-
-    if (!previous) {
-      paragraphs.push({
-        lines: [line],
-        x: line.x,
-        y: line.y,
-        right: line.right,
-        bottom: line.bottom,
-        fontSize: line.fontSize,
-        fontName: line.fontName
-      });
-
-      continue;
-    }
-
-    const previousLine =
-      previous.lines[previous.lines.length - 1];
-
-    const verticalGap = line.y - previousLine.y;
-
-    const sameFont =
-      previous.fontName === line.fontName &&
-      Math.abs(previous.fontSize - line.fontSize) <= 1.5;
-
-    const similarIndent =
-      Math.abs(line.x - previous.x) <=
-      Math.max(12, line.fontSize * 1.2);
-
-    const normalLineSpacing =
-      verticalGap > 0 &&
-      verticalGap <= Math.max(
-        line.fontSize * 1.9,
-        previousLine.height * 2
-      );
-
-    if (sameFont && similarIndent && normalLineSpacing) {
-      previous.lines.push(line);
-      previous.right = Math.max(previous.right, line.right);
-      previous.bottom = Math.max(previous.bottom, line.bottom);
-    } else {
-      paragraphs.push({
-        lines: [line],
-        x: line.x,
-        y: line.y,
-        right: line.right,
-        bottom: line.bottom,
-        fontSize: line.fontSize,
-        fontName: line.fontName
-      });
-    }
-  }
-
-  return paragraphs;
-}
-
-function paragraphText(paragraph) {
-  return paragraph.lines
-    .map(line => line.text.trim())
-    .filter(Boolean)
-    .reduce((result, line) => {
-      if (!result) return line;
-
-      return result.endsWith('-')
-        ? result + line
-        : result + ' ' + line;
-    }, '');
-}
-
-function updateEditMetadata(editor, pageState, key, scaleX, scaleY) {
+/*
+ * Preserve original PDF coordinates in project state.
+ */
+function storeMeta(editor, pageState, key) {
   pageState.textEditMeta ||= {};
 
-  const originalHeight =
-    Number(editor.dataset.originalHeight) || 0;
-
-  const actualHeight = Math.max(
-    originalHeight,
-    editor.scrollHeight
-  );
-
   pageState.textEditMeta[key] = {
-    x: parseFloat(editor.style.left) / scaleX,
-    y: parseFloat(editor.style.top) / scaleY,
-    width: editor.clientWidth / scaleX,
-    height: actualHeight / scaleY,
+    x: Number(editor.dataset.pdfX),
+    y: Number(editor.dataset.pdfY),
+    width: Number(editor.dataset.pdfWidth),
+    height: Number(editor.dataset.pdfHeight),
     fontSize: Number(editor.dataset.pdfFontSize),
-    fontName: editor.dataset.pdfFontName || 'Unknown',
-    background: '#ffffff'
+    fontName: editor.dataset.pdfFontName || 'Unknown'
   };
-}
-
-function reflowEditors(editors, pageState, scaleX, scaleY) {
-  let verticalOffset = 0;
-
-  for (const editor of editors) {
-    const originalTop = Number(editor.dataset.originalTop);
-    const originalHeight = Number(editor.dataset.originalHeight);
-
-    editor.style.top =
-      `${originalTop + verticalOffset}px`;
-
-    const actualHeight = Math.max(
-      originalHeight,
-      editor.scrollHeight
-    );
-
-    editor.style.height = `${actualHeight}px`;
-
-    verticalOffset += actualHeight - originalHeight;
-
-    updateEditMetadata(
-      editor,
-      pageState,
-      editor.dataset.editKey,
-      scaleX,
-      scaleY
-    );
-  }
 }
 
 export async function renderEditablePdfText({
@@ -252,7 +188,9 @@ export async function renderEditablePdfText({
     pageState.rot !== 0 ||
     viewport.rotation % 360 !== 0
   ) {
-    status('Text editing is unavailable on rotated pages.');
+    status(
+      'Text editing is unavailable on rotated pages.'
+    );
     return;
   }
 
@@ -267,7 +205,9 @@ export async function renderEditablePdfText({
   );
 
   if (!pageData) {
-    throw new Error('Could not find PDF page text data.');
+    throw new Error(
+      'Could not find PDF page text data.'
+    );
   }
 
   const scaleX = base.width / pageData.width;
@@ -279,80 +219,111 @@ export async function renderEditablePdfText({
     scaleX <= 0 ||
     scaleY <= 0
   ) {
-    throw new Error('Invalid PDF page dimensions.');
+    throw new Error(
+      'Invalid PDF page dimensions.'
+    );
   }
 
   const lines = groupIntoLines(pageData.items);
-  const paragraphs = groupIntoParagraphs(lines);
 
   pageState.textEdits ||= {};
   pageState.textEditMeta ||= {};
 
-  const editors = [];
+  lines.forEach((line, index) => {
+    const key = `line-${index}`;
 
-  paragraphs.forEach((paragraph, index) => {
-    const originalText = paragraphText(paragraph);
+    const fontSize = line.fontSize * scaleY;
 
-    if (!originalText) return;
-
-    const key = `paragraph-${index}`;
-
-    const fontSize = paragraph.fontSize * scaleY;
-    const font = fontFamily(paragraph.fontName);
-
-    const originalHeight = Math.max(
-      paragraph.bottom - paragraph.y,
-      paragraph.fontSize * 1.3
-    ) * scaleY;
+    const left = line.x * scaleX;
+    const top = line.y * scaleY;
 
     const width = Math.max(
-      paragraph.right - paragraph.x,
-      paragraph.fontSize * 2
-    ) * scaleX;
+      line.width * scaleX,
+      fontSize * 2
+    );
+
+    const height = Math.max(
+      line.height * scaleY,
+      fontSize * 1.15
+    );
 
     const editor = document.createElement('div');
 
     editor.className = 'pdf-editable-paragraph';
 
     editor.dataset.editKey = key;
-    editor.dataset.originalText = originalText;
-    editor.dataset.originalTop = String(paragraph.y * scaleY);
-    editor.dataset.originalHeight = String(originalHeight);
-    editor.dataset.pdfFontSize = String(paragraph.fontSize);
-    editor.dataset.pdfFontName = paragraph.fontName || 'Unknown';
+    editor.dataset.originalText = line.text;
+
+    editor.dataset.pdfX = String(line.x);
+    editor.dataset.pdfY = String(line.y);
+    editor.dataset.pdfWidth = String(line.width);
+    editor.dataset.pdfHeight = String(line.height);
+
+    editor.dataset.pdfFontSize = String(line.fontSize);
+    editor.dataset.pdfFontName =
+      line.fontName || 'Unknown';
 
     editor.contentEditable = 'true';
     editor.spellcheck = false;
 
+    editor.setAttribute('role', 'textbox');
+
+    editor.setAttribute(
+      'aria-label',
+      `Edit PDF text line ${index + 1}`
+    );
+
     Object.assign(editor.style, {
       position: 'absolute',
       boxSizing: 'border-box',
-      left: `${paragraph.x * scaleX}px`,
-      top: `${paragraph.y * scaleY}px`,
+
+      left: `${left}px`,
+      top: `${top}px`,
+
       width: `${width}px`,
-      minHeight: `${originalHeight}px`,
-      height: `${originalHeight}px`,
+      minHeight: `${height}px`,
+      height: `${height}px`,
+
       padding: '0',
       margin: '0',
-      border: 'none',
+
+      border: '1px solid transparent',
       outline: 'none',
-      fontFamily: font,
+
+      fontFamily: fontFamily(line.fontName),
       fontSize: `${fontSize}px`,
-      lineHeight: `${fontSize * 1.25}px`,
-      color: '#000000',
-      backgroundColor: '#ffffff',
-      whiteSpace: 'pre-wrap',
-      overflowWrap: 'break-word',
+      fontWeight: fontWeight(line.fontName),
+      fontStyle: fontStyle(line.fontName),
+
+      lineHeight: `${Math.max(height, fontSize)}px`,
+
+      letterSpacing: 'normal',
+
+      color: 'transparent',
+      backgroundColor: 'transparent',
+
+      caretColor: '#2563eb',
+
+      whiteSpace: 'pre',
+      overflow: 'visible',
+      overflowWrap: 'normal',
       wordBreak: 'normal',
+
       cursor: 'text',
       pointerEvents: 'auto',
+      userSelect: 'text',
+
       zIndex: '5'
     });
 
-    editor.textContent =
-      pageState.textEdits[key] ?? originalText;
+    const savedText = pageState.textEdits[key];
 
-    let captured = false;
+    editor.textContent =
+      savedText === undefined
+        ? line.text
+        : savedText;
+
+    let hasSnapshot = false;
 
     editor.addEventListener('pointerdown', event => {
       event.stopPropagation();
@@ -363,30 +334,55 @@ export async function renderEditablePdfText({
     });
 
     editor.addEventListener('focus', () => {
-      if (captured) return;
+      if (!hasSnapshot) {
+        snapshot();
+        hasSnapshot = true;
+      }
 
-      captured = true;
-      snapshot();
-
-      status('Editing PDF paragraph…');
+      /*
+       * Important:
+       * Do not paint a white background on focus.
+       * The original PDF remains visible.
+       */
+      status(
+        'Text selected — type to replace or edit this line.'
+      );
     });
 
     editor.addEventListener('input', () => {
-      pageState.textEdits[key] =
-        editor.innerText.replace(/\r/g, '');
+      const value = editor.innerText
+        .replace(/\r/g, '')
+        .replace(/\n$/, '');
 
-      reflowEditors(
-        editors,
-        pageState,
-        scaleX,
-        scaleY
+      if (value === line.text) {
+        delete pageState.textEdits[key];
+        delete pageState.textEditMeta[key];
+
+        editor.style.color = 'transparent';
+        editor.style.backgroundColor = 'transparent';
+
+      } else {
+        pageState.textEdits[key] = value;
+
+        /*
+         * Only modified lines receive an overlay.
+         */
+        editor.style.color = '#000000';
+        editor.style.backgroundColor = '#ffffff';
+
+        editor.style.whiteSpace = 'pre';
+        editor.style.overflow = 'visible';
+
+        storeMeta(editor, pageState, key);
+      }
+
+      status(
+        'Text changed — pending PDF export'
       );
-
-      status('Text changed — pending PDF export');
     });
 
     editor.addEventListener('blur', () => {
-      captured = false;
+      hasSnapshot = false;
       status('Text edit retained in project');
     });
 
@@ -394,43 +390,34 @@ export async function renderEditablePdfText({
       if (event.key === 'Escape') {
         event.preventDefault();
 
-        editor.textContent = editor.dataset.originalText;
+        editor.textContent = line.text;
 
         delete pageState.textEdits[key];
         delete pageState.textEditMeta[key];
 
-        reflowEditors(
-          editors,
-          pageState,
-          scaleX,
-          scaleY
-        );
+        editor.style.color = 'transparent';
+        editor.style.backgroundColor = 'transparent';
 
         editor.blur();
       }
     });
 
-    layer.appendChild(editor);
-    editors.push(editor);
+    if (
+      savedText !== undefined &&
+      savedText !== line.text
+    ) {
+      editor.style.color = '#000000';
+      editor.style.backgroundColor = '#ffffff';
 
-    // Store original PDF coordinates, even before the first edit.
-    updateEditMetadata(
-      editor,
-      pageState,
-      key,
-      scaleX,
-      scaleY
-    );
+      storeMeta(editor, pageState, key);
+    }
+
+    layer.appendChild(editor);
   });
 
-  reflowEditors(
-    editors,
-    pageState,
-    scaleX,
-    scaleY
-  );
-
   if (seq === getRenderId()) {
-    status(`${editors.length} editable text paragraphs loaded`);
+    status(
+      `${lines.length} position-preserving text lines loaded`
+    );
   }
 }

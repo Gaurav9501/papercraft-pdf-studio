@@ -1,3 +1,4 @@
+
 * {
   box-sizing: border-box;
 }
@@ -153,6 +154,8 @@ input[type=color] {
   padding: 3px;
 }
 
+/* WORD-STYLE RIBBON */
+
 .workspace {
   min-width: 0;
   display: flex;
@@ -160,8 +163,6 @@ input[type=color] {
   overflow: hidden;
   background: #f8fafc;
 }
-
-/* WORD-STYLE RIBBON */
 
 #ribbon {
   flex: none;
@@ -288,6 +289,8 @@ footer button {
   padding: 5px 9px;
 }
 
+/* DOCUMENT STAGE */
+
 #stage {
   flex: 1;
   overflow: auto;
@@ -330,6 +333,7 @@ p {
 #paper {
   position: relative;
   flex: none;
+  isolation: isolate;
   box-shadow: 0 6px 24px #1e293b25;
   background: white;
 }
@@ -339,16 +343,97 @@ p {
   display: none;
 }
 
+/* PDF LAYERS */
+
+#base,
+#overlay,
+#textLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
 #base {
+  z-index: 1;
   display: block;
+  pointer-events: none;
 }
 
 #overlay {
-  position: absolute;
-  inset: 0;
+  z-index: 2;
   touch-action: none;
   cursor: crosshair;
+  pointer-events: auto;
 }
+
+#textLayer {
+  z-index: 3;
+  pointer-events: auto;
+  cursor: text;
+  transform-origin: top left;
+}
+
+/* EXISTING PDF TEXT EDITORS */
+
+.pdf-editable-paragraph {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  background: #fff;
+  color: #171717;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  pointer-events: auto;
+  user-select: text;
+  outline: none;
+  cursor: text;
+  caret-color: #000;
+  overflow: visible;
+}
+
+.pdf-editable-paragraph:hover {
+  border-color: rgba(37, 99, 235, .55);
+  background: rgba(255, 255, 255, .97);
+}
+
+.pdf-editable-paragraph:focus {
+  border-color: #2563eb;
+  background: #fff;
+  outline: 2px solid rgba(37, 99, 235, .15);
+  z-index: 5;
+}
+
+/* NEW TEXT EDITORS */
+
+.free-text-editor {
+  position: absolute;
+  display: block;
+  min-height: 1.3em;
+  padding: 0;
+  margin: 0;
+  font-family: Arial, sans-serif;
+  font-size: 16px;
+  color: #000;
+  background: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+  outline: none;
+  border: none;
+  caret-color: #000;
+}
+
+.free-text-editor:focus {
+  outline: none;
+}
+
+/* FOOTER */
 
 footer {
   background: #fff;
@@ -362,6 +447,8 @@ footer {
   color: #64748b;
   font-size: 12px;
 }
+
+/* DIALOG */
 
 dialog {
   border: 1px solid #cbd5e1;
@@ -385,6 +472,8 @@ dialog::backdrop {
 #close {
   margin-top: 12px;
 }
+
+/* TABLET */
 
 @media(max-width: 1000px) {
   main {
@@ -415,6 +504,8 @@ dialog::backdrop {
     padding: 10px;
   }
 }
+
+/* MOBILE */
 
 @media(max-width: 560px) {
   main {
@@ -510,6 +601,8 @@ dialog::backdrop {
   }
 }
 
+/* SETTINGS PANEL */
+
 @media(max-width: 850px) {
   main {
     position: relative;
@@ -531,136 +624,4 @@ dialog::backdrop {
   #settings {
     display: none;
   }
-}
-#paper {
-  position: relative;
-}
-
-#base,
-#overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-
-#base {
-  z-index: 1;
-}
-
-#overlay {
-  z-index: 2;
-}
-
-#textLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-
-
-.pdf-text-item:hover {
-  outline: 1px solid rgba(59, 130, 246, .7);
-  background: rgba(59, 130, 246, .08);
-}
-
-#textLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  overflow: hidden;
-  pointer-events: none;
-  transform-origin: top left;
-}
-
-
-#textLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  overflow: hidden;
-  pointer-events: none;
-  transform-origin: top left;
-}
-
-.pdf-editable-paragraph {
-  position: absolute;
-  display: block;
-  box-sizing: border-box;
-
-  margin: 0;
-  padding: 0;
-
-  border: 1px solid transparent;
-  background: #fff;
-
-  color: #171717;
-
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-break: normal;
-
-  pointer-events: auto;
-  user-select: text;
-
-  outline: none;
-  cursor: text;
-  overflow: visible;
-}
-
-.pdf-editable-paragraph:hover {
-  border-color: rgba(37, 99, 235, .55);
-  background: rgba(255, 255, 255, .97);
-}
-
-.pdf-editable-paragraph:focus {
-  border-color: #2563eb;
-  background: #fff;
-  outline: 2px solid rgba(37, 99, 235, .15);
-  z-index: 5;
-}
-
-
-#textLayer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  pointer-events: auto;
-  cursor: text;
-  overflow: hidden;
-  transform-origin: top left;
-}
-
-.free-text-editor {
-  position: absolute;
-  min-height: 1.3em;
-  padding: 0;
-  margin: 0;
-
-  font-family: Arial, sans-serif;
-  color: #000;
-  background: transparent;
-
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-
-  outline: none;
-  border: none;
-  cursor: text;
-  user-select: text;
-}
-
-.free-text-editor:focus {
-  outline: none;
-}
-
-.pdf-editable-paragraph {
-  cursor: text;
-  user-select: text;
 }

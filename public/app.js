@@ -475,20 +475,39 @@ async function renderPdfBoxText(pageState, viewport, seq) {
 
   if (!layer) return;
 
-  await renderEditablePdfText({
-    pageState,
-    viewport,
-    seq,
-    getRenderId: () => renderId,
-    base,
+  layer.replaceChildren();
+  layer.style.pointerEvents = 'auto';
+  layer.style.cursor = 'text';
+
+  // Enable typing immediately, without waiting for backend.
+  enablePageCursor({
     layer,
-    getPdfAnalysis,
+    pageState,
+    base,
     snapshot,
     status
   });
 
+  try {
+    await renderEditablePdfText({
+      pageState,
+      viewport,
+      seq,
+      getRenderId: () => renderId,
+      base,
+      layer,
+      getPdfAnalysis,
+      snapshot,
+      status
+    });
+  } catch (error) {
+    console.error('PDF analysis failed:', error);
+    status('Text analysis unavailable. Free typing enabled.');
+  }
+
   if (seq !== renderId) return;
 
+  // Restore the cursor after loading existing text.
   enablePageCursor({
     layer,
     pageState,
@@ -497,7 +516,6 @@ async function renderPdfBoxText(pageState, viewport, seq) {
     status
   });
 }
-
 /* ==========================================
    RENDER PDF PAGE
 ========================================== */

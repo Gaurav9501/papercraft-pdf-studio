@@ -4,7 +4,6 @@ import { PDFDocument, degrees } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.
 import { renderEditablePdfText } from './pdf-text-editor.js';
 import { enablePageCursor } from './page-cursor.js';
 
-
 pdfjs.GlobalWorkerOptions.workerSrc =
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
 
@@ -304,7 +303,7 @@ function paint() {
 }
 
 /* ==========================================
-   PDFBOX FRONTEND INTEGRATION
+   PDF TEXT EDITOR INTEGRATION
 ========================================== */
 
 function clearTextLayer() {
@@ -314,6 +313,7 @@ function clearTextLayer() {
 
   layer.replaceChildren();
 
+  layer.onpointerdown = null;
   layer.style.width = base.width + 'px';
   layer.style.height = base.height + 'px';
 }
@@ -414,61 +414,12 @@ async function getPdfAnalysis(sourceIndex) {
 }
 
 /*
- * Group individual PDF text positions into visual lines.
- */
-function groupPdfTextItems(items) {
-  const groups = new Map();
-
-  for (const item of items || []) {
-    if (!item.text || !item.text.length) continue;
-
-    if (
-      !Number.isFinite(item.x) ||
-      !Number.isFinite(item.y) ||
-      !Number.isFinite(item.width) ||
-      !Number.isFinite(item.height)
-    ) {
-      continue;
-    }
-
-    if (
-      item.rotation &&
-      Math.abs(item.rotation) > 0.5
-    ) {
-      continue;
-    }
-
-    const baseline = Math.round(item.y / 3);
-    const font = item.fontName || 'Unknown';
-    const fontSize = Math.round(item.fontSize * 2) / 2;
-
-    const key = `${baseline}|${font}|${fontSize}`;
-
-    if (!groups.has(key)) {
-      groups.set(key, []);
-    }
-
-    groups.get(key).push(item);
-  }
-
-  const lines = [...groups.values()];
-
-  for (const line of lines) {
-    line.sort((a, b) => a.x - b.x);
-  }
-
-  lines.sort((a, b) => {
-    const ay = Math.min(...a.map(x => x.y));
-    const by = Math.min(...b.map(x => x.y));
-
-    return ay - by;
-  });
-
-  return lines;
-}
-
-/*
- * Create editable text line elements.
+ * Render existing editable PDF text first.
+ * Only after that, attach the free-text insertion handler.
+ *
+ * IMPORTANT:
+ * renderEditablePdfText() clears the text layer internally.
+ * Therefore enablePageCursor() must run AFTER it.
  */
 async function renderPdfBoxText(pageState, viewport, seq) {
   const layer = $('textLayer');
@@ -476,17 +427,14 @@ async function renderPdfBoxText(pageState, viewport, seq) {
   if (!layer) return;
 
   layer.replaceChildren();
+  layer.onpointerdown = null;
+
   layer.style.pointerEvents = 'auto';
   layer.style.cursor = 'text';
+  layer.style.transformOrigin = 'top left';
 
-  // Enable typing immediately, without waiting for backend.
-  enablePageCursor({
-    layer,
-    pageState,
-    base,
-    snapshot,
-    status
-  });
+  layer.style.width = `${base.width}px`;
+  layer.style.height = `${base.height}px`;
 
   try {
     await renderEditablePdfText({
@@ -501,13 +449,17 @@ async function renderPdfBoxText(pageState, viewport, seq) {
       status
     });
   } catch (error) {
-    console.error('PDF analysis failed:', error);
-    status('Text analysis unavailable. Free typing enabled.');
+    console.error('PDF text analysis failed:', error);
+
+    status(
+      'Text analysis unavailable. You can still add new text.'
+    );
   }
 
   if (seq !== renderId) return;
 
-  // Restore the cursor after loading existing text.
+  // Attach the blank-page text insertion handler only after
+  // the existing editable paragraphs have been rendered.
   enablePageCursor({
     layer,
     pageState,
@@ -516,6 +468,7 @@ async function renderPdfBoxText(pageState, viewport, seq) {
     status
   });
 }
+
 /* ==========================================
    RENDER PDF PAGE
 ========================================== */
@@ -665,7 +618,8 @@ async function addPDF(file, append = false) {
         num: n,
         rot: 0,
         marks: [],
-        textEdits: {}
+        textEdits: {},
+        freeText: []
       });
     }
 
@@ -679,6 +633,7 @@ async function addPDF(file, append = false) {
 
   } catch (e) {
     status('Cannot open PDF: ' + e.message);
+    console.error(e);
   }
 }
 
@@ -1496,11 +1451,10 @@ async function restore(d) {
   sources = loaded;
   pages = clone(d.pages);
 
-  // Backward compatibility with projects created
-  // before textEdits was added.
   pages.forEach(p => {
     p.marks ||= [];
     p.textEdits ||= {};
+    p.freeText ||= [];
   });
 
   name = d.name;

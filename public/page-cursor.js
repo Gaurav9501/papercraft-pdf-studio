@@ -1,3 +1,4 @@
+
 export function enablePageCursor({
   layer,
   pageState,
@@ -5,6 +6,8 @@ export function enablePageCursor({
   snapshot,
   status
 }) {
+  if (!layer || !base) return;
+
   layer.style.pointerEvents = 'auto';
   layer.style.cursor = 'text';
 
@@ -16,43 +19,55 @@ export function enablePageCursor({
     editor.className = 'free-text-editor';
     editor.contentEditable = 'true';
     editor.spellcheck = false;
+    editor.setAttribute('role', 'textbox');
+    editor.setAttribute('aria-label', 'PDF text editor');
 
+    editor.style.position = 'absolute';
     editor.style.left = `${item.x * base.width}px`;
     editor.style.top = `${item.y * base.height}px`;
-
-    editor.style.fontSize = `${item.fontSize}px`;
+    editor.style.width = `${Math.max(
+      40,
+      base.width - item.x * base.width - 20
+    )}px`;
+    editor.style.minHeight = '22px';
+    editor.style.fontSize = `${item.fontSize || 16}px`;
     editor.style.fontFamily = 'Arial, sans-serif';
+    editor.style.color = '#000';
+    editor.style.background = 'transparent';
+    editor.style.whiteSpace = 'pre-wrap';
+    editor.style.overflowWrap = 'break-word';
+    editor.style.pointerEvents = 'auto';
+    editor.style.cursor = 'text';
+    editor.style.zIndex = '10';
 
-    editor.style.width =
-      `${Math.max(40, base.width - item.x * base.width - 20)}px`;
+    editor.textContent = item.text || '';
 
-    editor.textContent = item.text;
+    let captured = false;
 
-    let changed = false;
-
-    editor.addEventListener('pointerdown', e => {
-      e.stopPropagation();
+    editor.addEventListener('pointerdown', event => {
+      event.stopPropagation();
     });
 
-    editor.addEventListener('click', e => {
-      e.stopPropagation();
+    editor.addEventListener('click', event => {
+      event.stopPropagation();
     });
 
-    editor.addEventListener('beforeinput', () => {
-      if (!changed) {
+    editor.addEventListener('focus', () => {
+      if (!captured) {
         snapshot();
-        changed = true;
+        captured = true;
       }
+
+      status('Editing text...');
     });
 
     editor.addEventListener('input', () => {
       item.text = editor.innerText.replace(/\r/g, '');
-
-      status('Text changed');
+      status('Text changed — pending export');
     });
 
     editor.addEventListener('blur', () => {
-      changed = false;
+      captured = false;
     });
 
     layer.appendChild(editor);
@@ -60,19 +75,23 @@ export function enablePageCursor({
     return editor;
   }
 
-  // Restore previously typed text.
+  // Restore previously added text.
   pageState.freeText.forEach(createEditor);
 
-  // Click anywhere on the page.
-  layer.onclick = e => {
-    if (e.target !== layer) return;
+  // Remove any previous click handler before installing a new one.
+  layer.onpointerdown = event => {
+    // Only create text when clicking an empty part of the page.
+    if (event.target !== layer) return;
+
+    event.preventDefault();
+    event.stopPropagation();
 
     const rect = layer.getBoundingClientRect();
 
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
+    if (!rect.width || !rect.height) return;
 
-    snapshot();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
 
     const item = {
       id: crypto.randomUUID(),
@@ -82,17 +101,19 @@ export function enablePageCursor({
       text: ''
     };
 
+    snapshot();
+
     pageState.freeText.push(item);
 
     const editor = createEditor(item);
 
     editor.focus();
 
+    const selection = window.getSelection();
     const range = document.createRange();
+
     range.selectNodeContents(editor);
     range.collapse(false);
-
-    const selection = window.getSelection();
 
     selection.removeAllRanges();
     selection.addRange(range);

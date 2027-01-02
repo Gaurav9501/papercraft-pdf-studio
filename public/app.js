@@ -1,14 +1,16 @@
-
 import * as pdfjs from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs';
-import { PDFDocument, degrees } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
-import { renderEditablePdfText } from './pdf-text-editor.js';
-import { enablePageCursor } from './page-cursor.js';
+
 import {
   PDFDocument,
   degrees,
   StandardFonts,
   rgb
 } from 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
+
+import { renderEditablePdfText } from './pdf-text-editor.js';
+
+import { enablePageCursor } from './page-cursor.js';
+
 
 
 pdfjs.GlobalWorkerOptions.workerSrc =
